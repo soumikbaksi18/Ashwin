@@ -6,6 +6,7 @@
 
 
 **A voice interpreter that sits on the doctor's desk.**
+**NOTE : Will be building the Hardware AI voice box for final round.**
 
 The patient speaks in their own language, the doctor hears clinical English (or Hindi), and both leave with the right information.
 
