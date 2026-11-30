@@ -1,0 +1,6 @@
+# TarangAI is a separate repository used only as a technical reference
+TarangAI/
+
+.DS_Store
+.env
+.env.*.local

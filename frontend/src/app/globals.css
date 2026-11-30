@@ -1,0 +1,819 @@
+@import "tailwindcss";
+
+/* =====================================================================
+   Ashwin design system: "Daylight Prism", aligned with the landing page.
+   White surfaces on a cool canvas, navy actions with a teal signal dot,
+   and a soft sky-blue glow (white → periwinkle → sky) behind it all.
+   ===================================================================== */
+:root {
+  /* surfaces */
+  --canvas: #f9fbfe;
+  --surface: #ffffff;
+  --surface-2: #f3f6fb;
+  --surface-3: #e9eef6;
+
+  /* text */
+  --ink: #0b1d3a;
+  --foreground: #13233f;
+  --muted: #55647e;
+  --subtle: #8a97ad;
+
+  /* lines */
+  --line: #e6ebf4;
+  --line-strong: #d6deeb;
+
+  /* brand + status */
+  --accent: #5b7cf0;
+  --accent-soft: #eef2fe;
+  --good: #1b7a43;
+  --good-soft: #e9f7ef;
+  --bad: #e0464c;
+  --bad-soft: #fdeced;
+  --warn: #9a5508;
+  --warn-soft: #fff3e3;
+
+  /* spectrum light (from the prism) */
+  --lav: #c7b6eb;
+  --peri: #aec2ff;
+  --sky: #96c0f6;
+  --cyan: #a9e4f5;
+  --dot: #2fe0d0;
+
+  /* Ashwin: the twin physicians. Nasatya (doctor) blue, Dasra (patient) orange */
+  --nasatya: #2f6fe4;
+  --nasatya-soft: #e8f0ff;
+  --dasra: #f2780c;
+  --dasra-soft: #fff1e4;
+  --amber: #d98a00;
+  --spectrum: #7a5cff, #2e86ff, #16c5e6, #19cb87, #ffb020, #ff5ca8, #7a5cff;
+
+  --shadow-card: inset 0 0 0 1px var(--line), 0 8px 24px -14px rgba(11, 29, 58, 0.18);
+  --shadow-pop: 0 0 0 1px var(--line), 0 16px 40px -10px rgba(11, 29, 58, 0.2);
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-ink: var(--ink);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-lav: var(--lav);
+  --color-peri: var(--peri);
+  --color-sky: var(--sky);
+  --color-cyan: var(--cyan);
+  --color-nasatya: var(--nasatya);
+  --color-nasatya-soft: var(--nasatya-soft);
+  --color-dasra: var(--dasra);
+  --color-dasra-soft: var(--dasra-soft);
+  --color-amber: var(--amber);
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+  --font-sans: var(--font-inter-tight), var(--font-hanken), var(--font-deva), var(--font-knda), var(--font-taml), var(--font-telu), var(--font-gujr),
+    var(--font-beng), var(--font-mlym), var(--font-guru), var(--font-orya), "Nirmala UI", system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono);
+}
+
+html,
+body {
+  background: var(--canvas);
+  color: var(--foreground);
+}
+
+/* Kiosk / touch screen basics: no tap flash, no accidental text selection,
+   no rubber-band scrolling, no 300ms tap delay. Inputs stay selectable. */
+html {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+body {
+  font-family: var(--font-sans);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+button {
+  cursor: pointer;
+}
+::selection {
+  background: #d9deff;
+}
+
+/* ------------------------------------------------------------- canvas + flames */
+.app-bg {
+  background: var(--canvas);
+  isolation: isolate;
+}
+/* The landing page's sky: a periwinkle-to-sky glow pouring from the top,
+   a little lavender in the lower corners, breathing slowly. One layer, no seams. */
+.flames {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.flames > span {
+  display: none;
+}
+.flames::before,
+.flames::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.flames::before {
+  background:
+    radial-gradient(85% 62% at 50% -14%, #a9dcf3 0%, #d2daff 42%, rgba(249, 251, 254, 0) 78%),
+    radial-gradient(40% 45% at 0% 100%, rgba(210, 218, 255, 0.7), rgba(249, 251, 254, 0) 70%),
+    radial-gradient(40% 45% at 100% 100%, rgba(169, 220, 243, 0.55), rgba(249, 251, 254, 0) 70%);
+  animation: sky 10s ease-in-out infinite;
+}
+.flames::after {
+  /* keeps the middle calm so text stays crisp */
+  background: radial-gradient(55% 42% at 50% 58%, rgba(249, 251, 254, 0.85), rgba(249, 251, 254, 0) 100%);
+}
+@keyframes sky {
+  50% { opacity: 0.75; transform: translateY(-2%); }
+}
+
+/* the landing's signature: a glowing teal dot on navy buttons */
+.sig-dot {
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--dot);
+  box-shadow: 0 0 10px rgba(47, 224, 208, 0.75);
+}
+
+/* ------------------------------------------------------------- counter device mockup (desktop) */
+.device-desk {
+  background:
+    radial-gradient(70% 55% at 50% 0%, rgba(143, 213, 241, 0.55), transparent 70%),
+    radial-gradient(50% 50% at 0% 100%, rgba(210, 218, 255, 0.8), transparent 70%),
+    linear-gradient(180deg, #eef4fb 0%, #e3eaf5 100%);
+}
+.device-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 18px 14px;
+  border-radius: 28px;
+  background: linear-gradient(160deg, #f4f6fa 0%, #e6eaf2 55%, #dfe4ee 100%);
+  box-shadow:
+    0 0 0 1px rgba(18, 24, 48, 0.08),
+    0 1px 0 rgba(255, 255, 255, 0.85) inset,
+    0 36px 80px -28px rgba(30, 40, 90, 0.5),
+    0 12px 28px -12px rgba(30, 40, 90, 0.28);
+}
+.device-speaker {
+  width: 72px;
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #c5cad6, #aeb5c4);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+.device-home {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(120, 128, 148, 0.35);
+  background: radial-gradient(circle at 40% 35%, #fafbfd, #e8ecf4 70%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+}
+.device-stand {
+  width: 120px;
+  height: 28px;
+  margin: 0 auto;
+  background: linear-gradient(180deg, #c9d0de, #aeb6c8);
+  clip-path: polygon(18% 0, 82% 0, 100% 100%, 0 100%);
+  box-shadow: 0 6px 14px -8px rgba(30, 40, 90, 0.45);
+}
+.device-base {
+  width: 220px;
+  height: 10px;
+  margin: -2px auto 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #b8c0d0, #9aa3b6);
+  box-shadow: 0 10px 24px -8px rgba(30, 40, 90, 0.4);
+}
+
+/* ------------------------------------------------------------- surfaces */
+.glass {
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: var(--shadow-card);
+}
+/* the AI's own panel: white, with spectrum light rising from the bottom (Nexa's chat haze) */
+.haze {
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: var(--shadow-card);
+}
+/* subtle spectrum wash for the basket header */
+.wash {
+  background:
+    radial-gradient(80% 120% at 0% 0%, rgba(199, 182, 235, 0.35), transparent 60%),
+    radial-gradient(80% 120% at 100% 0%, rgba(169, 228, 245, 0.35), transparent 60%);
+}
+/* Prism's rainbow-edged pill */
+.spectrum-ring {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    conic-gradient(from 315deg, var(--spectrum)) border-box;
+}
+.spectrum-text {
+  background: linear-gradient(90deg, #7a5cff, #2e86ff 45%, #16c5e6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ------------------------------------------------------------- the orb (light) */
+.orb {
+  --level: 0;
+  position: relative;
+  width: var(--orb-size, 220px);
+  height: var(--orb-size, 220px);
+  border-radius: 9999px;
+  background: radial-gradient(circle at 50% 45%, #ffffff 0%, #f3f1ff 30%, #dfe4ff 58%, #c3d3fb 82%, #b7c8f6 100%);
+  box-shadow:
+    0 0 calc(40px + var(--level) * 80px) rgba(122, 140, 255, 0.45),
+    0 18px 50px -12px rgba(79, 91, 234, 0.45),
+    inset 0 -14px 40px rgba(122, 92, 255, 0.25),
+    inset 0 10px 30px rgba(255, 255, 255, 0.9);
+  transform: scale(calc(1 + var(--level) * 0.12));
+  will-change: transform;
+  transition:
+    transform 90ms linear,
+    box-shadow 200ms ease;
+  overflow: hidden;
+  isolation: isolate;
+}
+.orb::before {
+  /* the spectrum swirling inside the glass */
+  content: "";
+  position: absolute;
+  inset: -25%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 10%,
+    rgba(122, 92, 255, 0.55) 18%,
+    transparent 30% 42%,
+    rgba(46, 134, 255, 0.5) 52%,
+    transparent 62% 72%,
+    rgba(22, 197, 230, 0.5) 82%,
+    transparent 92%
+  );
+  filter: blur(16px);
+  animation: orb-spin 10s linear infinite;
+  will-change: transform;
+}
+.orb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.95), transparent 30%),
+    radial-gradient(circle at 70% 82%, rgba(169, 228, 245, 0.6), transparent 40%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+}
+.orb .orb-swirl {
+  position: absolute;
+  inset: 12%;
+  border-radius: 9999px;
+  background: conic-gradient(from 90deg, transparent, rgba(199, 182, 235, 0.8), transparent 35%, rgba(150, 192, 246, 0.8), transparent 70%);
+  filter: blur(10px);
+  animation: orb-spin 7s linear infinite reverse;
+  will-change: transform;
+}
+.orb .orb-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22%;
+  height: 22%;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  background: radial-gradient(circle, #ffffff 0%, rgba(255, 255, 255, 0.85) 35%, transparent 70%);
+  animation: orb-breathe 3.2s ease-in-out infinite;
+}
+.orb[data-state="listening"]::before {
+  animation-duration: 3s;
+}
+.orb[data-state="thinking"]::before,
+.orb[data-state="thinking"] .orb-swirl {
+  animation-duration: 1.4s;
+}
+.orb[data-state="speaking"] {
+  animation: orb-talk 0.9s ease-in-out infinite;
+}
+.orb[data-state="paid"] {
+  filter: hue-rotate(-110deg) saturate(1.1);
+}
+
+@keyframes orb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes orb-breathe {
+  0%,
+  100% {
+    opacity: 0.8;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.45);
+  }
+}
+@keyframes orb-talk {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+/* shader orb frame (see Orb.tsx) */
+.orb-shell {
+  box-shadow:
+    0 0 0 1px rgba(11, 29, 58, 0.06),
+    0 28px 60px -30px rgba(91, 124, 240, 0.6);
+  transition: box-shadow 0.3s;
+}
+.orb-shell[data-active="true"] {
+  box-shadow:
+    0 0 0 8px rgba(124, 132, 255, 0.1),
+    0 0 0 1px rgba(11, 29, 58, 0.06),
+    0 28px 60px -30px rgba(91, 124, 240, 0.7);
+}
+
+/* type-on greeting caret, listening dots */
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: var(--accent);
+  animation: blink 1s steps(1) infinite;
+}
+@keyframes blink {
+  50% { opacity: 0; }
+}
+.dots i {
+  font-style: normal;
+  animation: dot 1.2s infinite;
+}
+.dots i:nth-child(2) { animation-delay: 0.2s; }
+.dots i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes dot {
+  0%, 60%, 100% { opacity: 0.2; }
+  30% { opacity: 1; }
+}
+
+/* "How a sale works" teaser: the four step icons light up in turn */
+.mini-steps span {
+  animation: mini 6s ease-in-out infinite;
+}
+.mini-steps span:nth-child(2) { animation-delay: 1.5s; }
+.mini-steps span:nth-child(3) { animation-delay: 3s; }
+.mini-steps span:nth-child(4) { animation-delay: 4.5s; }
+@keyframes mini {
+  0%, 18% { background: #eef2fe; color: #4a63d8; transform: translateY(-2px); }
+  28%, 100% { background: var(--surface-2); color: var(--muted); transform: none; }
+}
+.icon-pulse { animation: i-pulse 1.8s ease-in-out infinite; }
+.icon-twinkle { animation: i-twinkle 2.4s ease-in-out infinite; }
+.icon-bob { animation: i-bob 2s ease-in-out infinite; }
+.scan-line { position: absolute; left: 9px; right: 9px; height: 2px; border-radius: 1px; background: currentColor; opacity: 0.55; animation: scan 2s ease-in-out infinite; }
+@keyframes i-pulse { 50% { transform: scale(1.14); } }
+@keyframes i-twinkle { 50% { transform: rotate(18deg) scale(1.12); } }
+@keyframes i-bob { 50% { transform: translateY(-3px); } }
+@keyframes scan { 0%, 100% { top: 10px; } 50% { top: 28px; } }
+/* product scanner: a light bar sweeping the viewfinder while the label is read */
+.viewfinder-sweep { position: absolute; left: 12px; right: 12px; height: 2px; border-radius: 2px; background: #fff; box-shadow: 0 0 18px 4px rgba(174, 194, 255, 0.9); animation: sweep 1.8s ease-in-out infinite; }
+@keyframes sweep { 0%, 100% { top: 8%; } 50% { top: 92%; } }
+.pop-in { animation: pop-in 160ms ease-out both; }
+@keyframes pop-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
+
+.ring-pulse {
+  animation: ring 1.8s ease-out infinite;
+}
+@keyframes ring {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+/* spectrum sound waves (Prism's wave lines) */
+.waves path {
+  animation: wave-drift 7s linear infinite;
+}
+.waves[data-live="true"] path {
+  animation-duration: 2.2s;
+}
+@keyframes wave-drift {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ------------------------------------------------------------- motion helpers */
+.fade-up {
+  animation: fade-up 320ms ease-out both;
+}
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Touch feedback: a small press-in instead of hover effects */
+.press {
+  transition:
+    transform 120ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease,
+    opacity 150ms ease;
+}
+.press:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Bottom / side sheets */
+.sheet-backdrop {
+  animation: fade-in 180ms ease-out both;
+}
+.sheet-up {
+  animation: sheet-up 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.sheet-left {
+  animation: sheet-left 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+@keyframes sheet-left {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(18, 24, 48, 0.15) transparent;
+  overscroll-behavior: contain;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- in-sale screen */
+
+/* live dot in the status pill */
+.pdot {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--accent);
+  animation: pdot 1.4s ease-in-out infinite;
+}
+.pdot[data-tone="off"] {
+  background: #b5b8c4;
+  animation: none;
+}
+.pdot[data-tone="warn"] {
+  background: #e08a1e;
+  --pdot-glow: rgba(224, 138, 30, 0.35);
+}
+.pdot[data-tone="good"] {
+  background: #1fa45a;
+  animation: none;
+}
+@keyframes pdot {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--pdot-glow, rgba(91, 124, 240, 0.35));
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(91, 124, 240, 0);
+  }
+}
+
+/* the sale journey along the bottom */
+.j-track {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: #e4e5ec;
+  overflow: hidden;
+}
+.j[data-state="done"] .j-track {
+  background: var(--accent);
+}
+.j[data-state="now"] .j-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  background: var(--accent);
+  animation: j-fill 2.4s ease-in-out infinite alternate;
+}
+@keyframes j-fill {
+  from {
+    width: 22%;
+  }
+  to {
+    width: 62%;
+  }
+}
+
+/* an item that was just said, flashes once */
+.item-new {
+  animation: item-flash 1.6s ease-out both;
+}
+@keyframes item-flash {
+  0%,
+  35% {
+    background: #eef2fe;
+  }
+  100% {
+    background: rgba(241, 239, 255, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pdot,
+  .j-track::after,
+  .item-new,
+  .flames::before,
+  .caret,
+  .dots i,
+  .mini-steps span,
+  .icon-pulse,
+  .viewfinder-sweep,
+  .icon-twinkle,
+  .icon-bob,
+  .scan-line,
+  .pop-in,
+  .orb,
+  .orb::before,
+  .orb .orb-swirl,
+  .orb .orb-core,
+  .ring-pulse,
+  .waves path,
+  .fade-up,
+  .sheet-backdrop,
+  .sheet-up,
+  .sheet-left {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ------------------------------------------------------------- home screen */
+
+/* headline accent: the prism, dark enough to read at display size */
+.prism-text {
+  background: linear-gradient(92deg, #5b7cf0 0%, #4a8fe8 50%, #2fb3d6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* sound ripples spreading sideways from the orb; the mask keeps them off the text above and below */
+.ripples {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 940px;
+  height: 236px;
+  transform: translate(-50%, -50%);
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(ellipse closest-side, #000 45%, transparent 100%);
+  mask-image: radial-gradient(ellipse closest-side, #000 45%, transparent 100%);
+}
+.ripples i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 9999px;
+  border: 1px solid rgba(91, 124, 240, 0.38);
+  transform: translate(-50%, -50%);
+  opacity: 0.45;
+  animation: ripple 4.5s ease-in-out infinite;
+}
+.ripples[data-live="true"] i {
+  animation-duration: 1.8s;
+  border-color: rgba(91, 124, 240, 0.5);
+}
+@keyframes ripple {
+  0%, 100% { opacity: 0.45; }
+  25% { opacity: 1; }
+}
+
+/* a language, floating beside the orb; tap to pick it */
+.lang-chip {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 8px 20px -12px rgba(63, 72, 160, 0.4);
+}
+.lang-chip[data-tier="1"] {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lang-chip[aria-pressed="true"] {
+  color: #fff;
+  background: var(--accent);
+  box-shadow: 0 10px 22px -10px rgba(91, 124, 240, 0.7);
+}
+.lang-chip > span {
+  display: block;
+  animation: drift 7s ease-in-out infinite;
+}
+@keyframes drift {
+  50% { transform: translateY(-4px); }
+}
+
+/* prism light spilling from under the main action */
+.cta-glow {
+  position: absolute;
+  inset: 14px 22px -6px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #5b7cf0, #8fd5f1, #2fe0d0);
+  filter: blur(16px);
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ripples i,
+  .lang-chip > span {
+    animation: none !important;
+  }
+}
+
+
+
+/* ------------------------------------------------------------------ Ashwin */
+
+/* The two hold-to-talk buttons on the device: big arcade buttons with a deep press */
+.ptt {
+  position: relative;
+  isolation: isolate;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  border-radius: 9999px;
+  color: #fff;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.2s ease;
+  box-shadow:
+    inset 0 -10px 0 rgba(0, 0, 0, 0.16),
+    inset 0 2px 0 rgba(255, 255, 255, 0.35),
+    0 18px 30px -16px var(--ptt-glow),
+    0 0 0 10px var(--ptt-ring);
+}
+.ptt[data-who="doctor"] {
+  background: radial-gradient(120% 120% at 30% 20%, #5a8ff0 0%, var(--nasatya) 55%, #1f55bd 100%);
+  --ptt-glow: rgba(47, 111, 228, 0.7);
+  --ptt-ring: rgba(47, 111, 228, 0.1);
+}
+.ptt[data-who="patient"] {
+  background: radial-gradient(120% 120% at 30% 20%, #ffa04a 0%, var(--dasra) 55%, #c95c00 100%);
+  --ptt-glow: rgba(242, 120, 12, 0.7);
+  --ptt-ring: rgba(242, 120, 12, 0.12);
+}
+.ptt[data-held="true"] {
+  transform: translateY(5px) scale(0.97);
+  box-shadow:
+    inset 0 -3px 0 rgba(0, 0, 0, 0.18),
+    inset 0 2px 0 rgba(255, 255, 255, 0.3),
+    0 8px 18px -12px var(--ptt-glow),
+    0 0 0 14px var(--ptt-ring);
+}
+.ptt[data-held="true"]::after {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  z-index: -1;
+  border-radius: inherit;
+  border: 3px solid var(--ptt-glow);
+  animation: ripple 1.4s ease-out infinite;
+}
+.ptt:disabled {
+  filter: grayscale(0.6) opacity(0.55);
+}
+
+/* Red-flag banner: one firm pulse when it appears */
+.flag-banner {
+  animation: flag-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2), flag-pulse 2.4s ease-in-out 0.5s 3;
+}
+@keyframes flag-in {
+  from { transform: translateY(-8px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes flag-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(224, 70, 76, 0); }
+  50% { box-shadow: 0 0 0 8px rgba(224, 70, 76, 0.18); }
+}
+
+/* Low-confidence words: amber underline, the doctor's cue to ask again */
+.lowconf {
+  text-decoration: underline wavy var(--amber);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  background: rgba(217, 138, 0, 0.08);
+  border-radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flag-banner,
+  .ptt[data-held="true"]::after {
+    animation: none;
+  }
+}
+
+/* Take-home slip: 58 mm thermal paper */
+@media print {
+  @page {
+    size: 58mm auto;
+    margin: 2mm;
+  }
+  body {
+    background: #fff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .slip {
+    width: 54mm !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    font-size: 10pt;
+    color: #000;
+  }
+}
