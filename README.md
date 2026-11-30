@@ -2,6 +2,9 @@
 
 # Ashwin
 
+<img width="1280" height="711" alt="image" src="https://github.com/user-attachments/assets/02136dc1-3e79-4948-9ef1-604c42eb0ba9" />
+
+
 **A voice interpreter that sits on the doctor's desk.**
 
 The patient speaks in their own language, the doctor hears clinical English (or Hindi), and both leave with the right information.
@@ -14,6 +17,9 @@ The patient speaks in their own language, the doctor hears clinical English (or 
 
 The product thinking lives in [plan.MD](plan.MD), [prompt.md](prompt.md), [impact.md](impact.md) and [submission.md](submission.md). This README covers the build.
 
+<img width="1280" height="711" alt="image" src="https://github.com/user-attachments/assets/bb47f5ac-42fb-475b-afe0-ac2c4d317f10" />
+
+
 ## What it does
 
 | Moment | What happens |
@@ -22,6 +28,9 @@ The product thinking lives in [plan.MD](plan.MD), [prompt.md](prompt.md), [impac
 | **2. The note** | A structured English summary appears on the doctor's dashboard: HPI, a confirmed table, colloquial → clinical terms, and the patient's own words in quotes. Red flags show as a banner with a chime, and the patient jumps the queue. |
 | **3. Consultation** | The doctor taps **Nasatya** once and speaks English or Hinglish; the patient hears it in their language. The mic then passes to the patient automatically, and their reply is spoken back in English (and shown on the dashboard), then back to the doctor, turn by turn. Tap the lit button to pause, or the other one to hand over. Every turn goes into a bilingual transcript. |
 | **4. Prescription** | The doctor dictates. Ashwin fills a table (drug, dose, frequency, duration, food), leaving missing values blank. After the doctor taps **Confirm**, Ashwin reads it slowly, twice, in the patient's language. The slip prints in the patient's script with sun/moon/plate icons and a QR code that replays the audio. |
+
+<img width="1280" height="711" alt="image" src="https://github.com/user-attachments/assets/c4804864-3b29-457f-97ce-fc1e03a0998e" />
+
 
 ### Safety rules, in code
 
