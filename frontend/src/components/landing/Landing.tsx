@@ -24,9 +24,9 @@ const ALL_LANGS = [
 ];
 
 const STEPS = [
-  { n: "01", title: "Waiting-room intake", body: "The patient holds Dasra and speaks. Ashwin asks up to seven follow-ups, one at a time, and reads each answer back.", by: "Dasra · patient" },
+  { n: "01", title: "Waiting-room intake", body: "The patient taps Dasra once and just talks. Ashwin asks up to seven follow-ups, one at a time, and reads each answer back.", by: "Dasra · patient" },
   { n: "02", title: "Note before they walk in", body: "A structured English summary with red flags and the patient's own words is already on the doctor's screen.", by: "Doctor dashboard" },
-  { n: "03", title: "Live consultation", body: "The doctor holds Nasatya and speaks English or Hinglish. The patient hears it in their language, and replies the same way.", by: "Nasatya · doctor" },
+  { n: "03", title: "Live consultation", body: "The doctor taps Nasatya once and speaks English or Hinglish. The patient hears it in their language and simply answers: the mic passes back and forth by itself.", by: "Nasatya · doctor" },
   { n: "04", title: "Prescription, read twice", body: "The doctor dictates and confirms. Ashwin reads it slowly, twice, in the patient's language, and prints a slip.", by: "Take-home slip" },
 ];
 
@@ -811,7 +811,7 @@ export function Landing() {
           </section>
 
           <section className="cta-band reveal" id="resources">
-            <h2>Hold the orange button and tell Ashwin what hurts</h2>
+            <h2>Tap the orange button and tell Ashwin what hurts</h2>
             <p>Runs in the browser on a 7-inch desk display, a tablet, or a laptop with two keys for buttons.</p>
             <div className="cta-links">
               <DemoBtn className="lg" label="Try the device" />

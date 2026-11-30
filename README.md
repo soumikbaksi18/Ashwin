@@ -18,9 +18,9 @@ The product thinking lives in [plan.MD](plan.MD), [prompt.md](prompt.md), [impac
 
 | Moment | What happens |
 |---|---|
-| **1. Waiting-room intake** | The patient holds **Dasra** and speaks. Ashwin detects their language from the first sentence, confirms it by voice and asks for consent. It then asks up to 7 questions one at a time, reading each answer back (*"You said stomach burning for 3 days. Is that right?"*). The questions cover main problem, since when, severity, other symptoms, medicines, allergies, and pregnancy for women aged 15–49. |
+| **1. Waiting-room intake** | The patient taps **Dasra** once and speaks. From then on the conversation is hands-free: Ashwin hears when they pause, replies, and opens the mic again by itself. Ashwin detects their language from the first sentence, confirms it by voice and asks for consent. It then asks up to 7 questions one at a time, reading each answer back (*"You said stomach burning for 3 days. Is that right?"*). The questions cover main problem, since when, severity, other symptoms, medicines, allergies, and pregnancy for women aged 15–49. |
 | **2. The note** | A structured English summary appears on the doctor's dashboard: HPI, a confirmed table, colloquial → clinical terms, and the patient's own words in quotes. Red flags show as a banner with a chime, and the patient jumps the queue. |
-| **3. Consultation** | The doctor holds **Nasatya** and speaks English or Hinglish; the patient hears it in their language. The patient holds Dasra; the doctor reads English (and can hear it). Every turn goes into a bilingual transcript. |
+| **3. Consultation** | The doctor taps **Nasatya** once and speaks English or Hinglish; the patient hears it in their language. The mic then passes to the patient automatically, and their reply is spoken back in English (and shown on the dashboard), then back to the doctor, turn by turn. Tap the lit button to pause, or the other one to hand over. Every turn goes into a bilingual transcript. |
 | **4. Prescription** | The doctor dictates. Ashwin fills a table (drug, dose, frequency, duration, food), leaving missing values blank. After the doctor taps **Confirm**, Ashwin reads it slowly, twice, in the patient's language. The slip prints in the patient's script with sun/moon/plate icons and a QR code that replays the audio. |
 
 ### Safety rules, in code
@@ -37,8 +37,8 @@ The product thinking lives in [plan.MD](plan.MD), [prompt.md](prompt.md), [impac
 ```mermaid
 flowchart LR
     subgraph Desk["Desk device · /device"]
-        N["Nasatya (doctor)<br/>hold-to-talk"]
-        D["Dasra (patient)<br/>hold-to-talk"]
+        N["Nasatya (doctor)<br/>tap once, hands-free"]
+        D["Dasra (patient)<br/>tap once, hands-free"]
     end
     subgraph Laptop["Doctor's laptop · /dashboard"]
         Q["Queue + red flags"]
@@ -65,6 +65,8 @@ flowchart LR
 ```
 
 The button that was held tells the backend who is speaking and in which language, so there is no speaker diarisation and no guessing the doctor's language.
+
+The conversation loop is TarangAI's: tap once, voice-activity detection ends each turn on a pause, and the mic reopens for whoever speaks next once Ashwin has finished talking (the patient during intake; alternating during the consultation). Ashwin's own voice is never recorded: the mic is closed while it speaks.
 
 The transport is plain HTTP:
 - A push-to-talk turn is one `POST` that streams NDJSON events back: steps, transcript lines, audio-ready, red flags, done.
@@ -136,10 +138,10 @@ For the frontend, set `NEXT_PUBLIC_API_URL` if the backend isn't on `http://loca
 
 1. **Dashboard:** three seeded patients are in the queue. Kamala (Tamil) has a red flag and is already at the top.
 2. **New patient:** add *Lakshmi, 34, F*, language *Auto-detect*. The device greets her in Hindi, Tamil and Bengali.
-3. **Device:** hold **Dasra** and say *"நெஞ்சு வலிக்குது, மூணு நாளா… வியர்வை வருது"* (chest pain for 3 days, sweating).
+3. **Device:** tap **Dasra** once and say *"நெஞ்சு வலிக்குது, மூணு நாளா… வியர்வை வருது"* (chest pain for 3 days, sweating).
    - Ashwin confirms the language, asks consent, and reads the answer back in Tamil.
    - The dashboard fills in, the **red-flag banner fires** with a chime, and she jumps the queue.
-4. **Consult:** tap **Start consultation**, then hold **Nasatya**: *"Since when is the pain worse when you walk?"* The patient hears Tamil and replies on Dasra. Point out the bilingual transcript and any amber underline with **Ask again**.
+4. **Consult:** tap **Start consultation**, then tap **Nasatya** once: *"Since when is the pain worse when you walk?"* The patient hears Tamil, and the mic opens for their reply by itself. Point out the bilingual transcript and any amber underline with **Ask again**.
 5. **Rx:** on the Prescription tab, dictate *"Aspirin 75 mg once daily, ECG today, come back if pain worsens"*.
    - The duration is missing: the cell is amber and Confirm is blocked. Fill it in, then tap **Confirm & read to patient**.
    - The device reads it slowly, twice, in Tamil. Open the **take-home slip** and print it.
@@ -160,7 +162,7 @@ For the frontend, set `NEXT_PUBLIC_API_URL` if the backend isn't on `http://loca
 | `POST` | `/sessions/{id}/turn` | Push-to-talk: multipart `speaker` + `audio` (or `text`). NDJSON stream back. |
 | `POST` | `/sessions/{id}/text` | Typed turn `{speaker, text}`, same stream |
 | `POST` | `/sessions/{id}/language` | Patient tapped a language tile |
-| `POST` | `/sessions/{id}/prompt` | Device asks Ashwin to say `nudge` (8 s silence) or `closer` (too quiet) |
+| `POST` | `/sessions/{id}/prompt` | Device asks Ashwin to say `nudge` (press the button), `listening` (mic open, patient quiet) or `closer` (too quiet) |
 | `POST` | `/sessions/{id}/ask-again` | Doctor: re-ask one intake field on the device |
 | `PATCH` | `/sessions/{id}/messages/{mid}` | Doctor corrects a line; the fix is re-spoken |
 | `POST` | `/sessions/{id}/rx/dictate`, `/rx/text` | Dictation (audio or text) → Rx table |
@@ -175,6 +177,6 @@ Stream events: `step`, `message`, `audio`, `red_flag`, `low_confidence`, `intake
 ## Tests
 
 ```bash
-cd backend && pytest            # 28 offline tests: intake, read-back, red flags, Rx, term locking, API
+cd backend && pytest            # 29 offline tests: intake, read-back, red flags, Rx, term locking, API
 cd frontend && npm run lint && npm run build
 ```

@@ -38,11 +38,25 @@ def _url(path: str) -> str:
     return f"{get_settings().sarvam_base_url.rstrip('/')}{path}"
 
 
+_RETRY_STATUS = {429, 502, 503, 504}
+_RETRIES = 3
+
+
 async def _post(client: httpx.AsyncClient, path: str, **kwargs) -> dict:
-    res = await client.post(_url(path), headers=_headers(), **kwargs)
-    if res.status_code >= 400:
-        raise SarvamError(f"{path} -> {res.status_code}: {res.text[:300]}")
-    return res.json()
+    """POST with a short backoff on rate limits and gateway blips (honours Retry-After)."""
+    for attempt in range(_RETRIES + 1):
+        res = await client.post(_url(path), headers=_headers(), **kwargs)
+        if res.status_code in _RETRY_STATUS and attempt < _RETRIES:
+            try:
+                wait = float(res.headers.get("retry-after", ""))
+            except ValueError:
+                wait = 0.6 * 2**attempt
+            await asyncio.sleep(min(max(wait, 0.2), 6.0))
+            continue
+        if res.status_code >= 400:
+            raise SarvamError(f"{path} -> {res.status_code}: {res.text[:300]}")
+        return res.json()
+    raise SarvamError(f"{path} -> retries exhausted")
 
 
 # ---------------------------------------------------------------- speech to text

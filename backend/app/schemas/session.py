@@ -33,7 +33,7 @@ class AskAgain(BaseModel):
 
 
 class Prompt(BaseModel):
-    key: Literal["nudge", "closer"]
+    key: Literal["nudge", "listening", "closer"]
 
 
 class Correction(BaseModel):

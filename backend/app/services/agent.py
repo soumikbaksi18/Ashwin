@@ -20,7 +20,7 @@ from collections.abc import AsyncIterator
 
 from app.core.languages import LANGUAGES
 from app.services import fallback, intake, interpret, lexicon, redflags, sarvam, voice
-from app.services.store import Session, spawn
+from app.services.store import Session
 
 log = logging.getLogger(__name__)
 
@@ -138,7 +138,12 @@ async def _patient_consult(session: Session, pmsg) -> AsyncIterator[dict]:
     if not pmsg.text_en.strip():
         pmsg.low_conf = [pmsg.text]
         yield {"type": "low_confidence", "message_id": pmsg.id, "field": None}
-    spawn(voice.speak_for_doctor(session, pmsg))
+    # Spoken inside the turn (not in the background) so the device knows when the line has been
+    # said, and only then opens the doctor's mic: hands-free turn-taking without recording itself.
+    yield {"type": "step", "step": "speaking"}
+    lang = await voice.speak_for_doctor(session, pmsg)
+    if lang:
+        yield {"type": "audio", "message_id": pmsg.id, "lang": lang}
 
 
 # ---------------------------------------------------------------- doctor (Nasatya)

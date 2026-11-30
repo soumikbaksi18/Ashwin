@@ -1,4 +1,4 @@
-import type { FieldKey, Language, Queue, RxItem, SessionState, Status, TurnEvent } from "./types";
+import type { FieldKey, Language, Message, Queue, RxItem, SessionState, Status, TurnEvent } from "./types";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -44,7 +44,8 @@ export const api = {
 
   // device
   setLanguage: (id: string, lang: string) => apiFetch<SessionState>(`/sessions/${id}/language`, post({ lang })),
-  prompt: (id: string, key: "nudge" | "closer") => apiFetch<unknown>(`/sessions/${id}/prompt`, post({ key })),
+  prompt: (id: string, key: "nudge" | "listening" | "closer") =>
+    apiFetch<{ message: Message | null }>(`/sessions/${id}/prompt`, post({ key })),
 
   // dashboard
   askAgain: (id: string, field: FieldKey) => apiFetch<SessionState>(`/sessions/${id}/ask-again`, post({ field })),

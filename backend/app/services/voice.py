@@ -71,27 +71,32 @@ async def drain(gen: AsyncIterator[dict]) -> list[dict]:
     return [e async for e in gen]
 
 
-async def speak_for_doctor(session: Session, msg: Message) -> None:
-    """Background: the patient's words as speech for the doctor (dashboard 'voice on')."""
+async def speak_for_doctor(session: Session, msg: Message) -> str | None:
+    """The patient's words as speech for the doctor, in the doctor's language. Returns that language
+    when audio was made. Skipped when both speak the same language: the doctor already understood."""
     lang = session.doctor_lang
+    if lang == session.lang:
+        return None
     text = msg.text_in(lang) if lang != "en-IN" else msg.text_en
     if not text:
-        return
+        return None
     if lang != "en-IN" and lang not in msg.translations:
         try:
             msg.translations[lang] = await sarvam.translate(msg.text_en, "en-IN", lang)
         except Exception as exc:
             log.warning("doctor translation failed: %s", exc)
-            return
+            return None
         text = msg.translations[lang]
     try:
         wav = await sarvam.speak(text, lang)
     except Exception as exc:
         log.warning("doctor TTS failed: %s", exc)
-        return
-    if wav:
-        msg.audio[lang] = wav
-        session.touch()
+        return None
+    if not wav:
+        return None
+    msg.audio[lang] = wav
+    session.touch()
+    return lang
 
 
 def slow_pace() -> float:

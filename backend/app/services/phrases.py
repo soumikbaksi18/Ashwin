@@ -11,6 +11,7 @@ import logging
 
 from app.core.languages import LANGUAGES
 from app.services import sarvam
+from app.services.store import spawn
 
 log = logging.getLogger(__name__)
 
@@ -147,6 +148,15 @@ P: dict[str, dict[str, str]] = {
         "te-IN": "నెమ్మదిగా చెప్పండి. ఆరెంజ్ బటన్ నొక్కి మాట్లాడండి.",
         "mr-IN": "सावकाश बोला. नारंगी बटण दाबून बोला.",
     },
+    # Hands-free: the mic is already open, so no button to press
+    "listening": {
+        "en-IN": "Take your time. I am listening.",
+        "hi-IN": "आराम से बोलिए, मैं सुन रहा हूँ।",
+        "bn-IN": "ধীরে সুস্থে বলুন, আমি শুনছি।",
+        "ta-IN": "நிதானமாகச் சொல்லுங்கள், நான் கேட்கிறேன்.",
+        "te-IN": "నెమ్మదిగా చెప్పండి, నేను వింటున్నాను.",
+        "mr-IN": "सावकाश बोला, मी ऐकत आहे.",
+    },
     "closer": {
         "en-IN": "Please come a little closer and speak again.",
         "hi-IN": "कृपया थोड़ा पास आकर फिर से बोलिए।",
@@ -222,13 +232,15 @@ def tts_lang(key: str, lang: str) -> str:
     return lang
 
 
-async def audio(key: str, lang: str, pace: float | None = None) -> bytes | None:
-    """Cached TTS for a phrase."""
+async def audio(key: str, lang: str, pace: float | None = None, *, chain: bool = True) -> bytes | None:
+    """Cached TTS for a phrase. `chain`: also start recording the rest of this language's lines."""
     ck = (key, lang, pace)
     if ck in _audio:
         return _audio[ck]
     if not sarvam.enabled():
         return None
+    if chain:
+        _warm_soon(lang)
     lock = _audio_locks.setdefault(ck, asyncio.Lock())
     async with lock:
         if ck in _audio:
@@ -260,20 +272,45 @@ async def name_audio(lang: str) -> bytes | None:
     return wav
 
 
+# Sarvam rate-limits bursts, so warming is gentle: two requests at a time, and only what's needed.
+_warm_sem = asyncio.Semaphore(2)
+_warmed: set[str] = set()
+# Said before (or right as) the patient's language is known
+_OPENERS = ("lang_confirm", "tiles", "consent")
+
+
+def _warm_soon(lang: str) -> None:
+    """First line in a language: record the rest of that language's lines in the background."""
+    if lang in _warmed or lang not in LANGUAGES or not LANGUAGES[lang].curated:
+        return
+    _warmed.add(lang)
+    try:
+        spawn(warm([lang]))
+    except RuntimeError:  # no running loop (tests calling helpers directly)
+        _warmed.discard(lang)
+
+
 async def warm(langs: list[str] | None = None) -> None:
-    """Pre-synthesise the fixed lines so the first patient never waits on TTS."""
+    """Pre-synthesise fixed lines so a patient never waits on TTS.
+
+    At startup (no langs): the multilingual hello, each language tile's name and the opening lines.
+    With langs: every line in those languages (triggered when a patient's language is first used).
+    """
     if not sarvam.enabled():
         return
-    langs = langs or [code for code, lang in LANGUAGES.items() if lang.curated]
-    sem = asyncio.Semaphore(4)
 
-    async def one(key: str, lang: str):
-        async with sem:
-            await audio(key, lang)
+    async def one(coro):
+        async with _warm_sem:
+            await coro
 
-    jobs = [one("choose_lang", "hi-IN")]
-    for lang in langs:
-        jobs += [one(key, lang) for key in P if key not in ("choose_lang", "correction", "readback_q")]
-        jobs.append(name_audio(lang))
+    if langs is None:
+        curated = [code for code, lang in LANGUAGES.items() if lang.curated]
+        jobs = [one(audio("choose_lang", "hi-IN", chain=False))]
+        jobs += [one(name_audio(lang)) for lang in curated]
+        jobs += [one(audio(key, lang, chain=False)) for lang in curated for key in _OPENERS]
+    else:
+        _warmed.update(langs)
+        skip = ("choose_lang", "correction", "readback_q")
+        jobs = [one(audio(key, lang)) for lang in langs for key in P if key not in skip]
     await asyncio.gather(*jobs, return_exceptions=True)
     log.info("warmed %d phrase clips", len(_audio))

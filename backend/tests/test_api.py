@@ -107,3 +107,13 @@ def test_short_clip_is_ignored():
     res = client.post(f"/sessions/{sid}/turn", data={"speaker": "patient"},
                       files={"audio": ("speech.wav", buf.getvalue(), "audio/wav")})
     assert '"ignored"' in res.text
+
+
+def test_prompt_listening_line():
+    """Hands-free: when the mic is open and the patient is quiet, Ashwin says "I am listening"."""
+    s = client.post("/sessions", json={"name": "Quiet", "age": 50, "sex": "F", "patient_lang": "hi-IN"}).json()
+    r = client.post(f"/sessions/{s['id']}/prompt", json={"key": "listening"})
+    assert r.status_code == 200
+    msg = r.json()["message"]
+    assert "सुन" in msg["text"] and msg["to"] == "patient"
+    assert "audio_langs" in msg

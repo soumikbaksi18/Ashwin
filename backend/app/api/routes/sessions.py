@@ -148,11 +148,17 @@ async def set_language(session_id: str, body: SetLanguage) -> dict:
 
 @router.post("/{session_id}/prompt")
 async def prompt(session_id: str, body: Prompt) -> dict:
-    """The device asks Ashwin to say a fixed line: the 8-second silence nudge, or 'come closer'."""
+    """The device asks Ashwin to say a fixed line: a silence nudge ("press the button" / "I am listening") or "come closer"."""
     session = _get(session_id)
     async with session.lock:
         events = await voice.drain(voice.phrase_to_patient(session, body.key))
-    return {"message": events[0]["message"] if events else None}
+    if not events:
+        return {"message": None}
+    # The message event goes out before its audio exists: report the audio too, so the device can
+    # play it straight away instead of waiting for the next poll.
+    message = dict(events[0]["message"])
+    message["audio_langs"] = sorted({*message.get("audio_langs", []), *(e["lang"] for e in events if e["type"] == "audio")})
+    return {"message": message}
 
 
 # ---------------------------------------------------------------- the dashboard

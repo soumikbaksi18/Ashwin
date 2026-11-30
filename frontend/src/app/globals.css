@@ -719,7 +719,7 @@ button {
 
 /* ------------------------------------------------------------------ Ashwin */
 
-/* The two hold-to-talk buttons on the device: big arcade buttons with a deep press */
+/* The two talk buttons on the device: big arcade buttons. Tap once; the lit one is listening. */
 .ptt {
   position: relative;
   isolation: isolate;
@@ -762,6 +762,26 @@ button {
   border: 3px solid var(--ptt-glow);
   animation: ripple 1.4s ease-out infinite;
 }
+/* Hands-free: whose turn is next (their mic opens as soon as Ashwin stops speaking) */
+.ptt[data-next="true"]:not([data-held="true"]) {
+  animation: ptt-next 1.8s ease-in-out infinite;
+}
+@keyframes ptt-next {
+  0%, 100% {
+    box-shadow:
+      inset 0 -10px 0 rgba(0, 0, 0, 0.16),
+      inset 0 2px 0 rgba(255, 255, 255, 0.35),
+      0 18px 30px -16px var(--ptt-glow),
+      0 0 0 10px var(--ptt-ring);
+  }
+  50% {
+    box-shadow:
+      inset 0 -10px 0 rgba(0, 0, 0, 0.16),
+      inset 0 2px 0 rgba(255, 255, 255, 0.35),
+      0 18px 30px -16px var(--ptt-glow),
+      0 0 0 18px var(--ptt-ring);
+  }
+}
 .ptt:disabled {
   filter: grayscale(0.6) opacity(0.55);
 }
@@ -790,7 +810,8 @@ button {
 
 @media (prefers-reduced-motion: reduce) {
   .flag-banner,
-  .ptt[data-held="true"]::after {
+  .ptt[data-held="true"]::after,
+  .ptt[data-next="true"] {
     animation: none;
   }
 }

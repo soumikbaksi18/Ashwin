@@ -5,8 +5,14 @@ import { api, audioUrl } from "./api";
 import { AudioQueue } from "./audio";
 import type { Message, SessionState } from "./types";
 
-/** Who is listening on this screen: the device speaker (patient) or the doctor's laptop. */
-export type Audience = "patient" | "doctor";
+/**
+ * Who is listening on this screen:
+ * - "patient": lines for the patient, in their language
+ * - "doctor": the doctor's laptop (the patient's words in the doctor's language)
+ * - "device": the desk device, an interpreter between the two, so both of the above
+ *   (but never Ashwin's notes to the doctor, such as red flags)
+ */
+export type Audience = "patient" | "doctor" | "device";
 
 /**
  * Keeps one visit in sync with the backend (polling `?after=N`), merges message updates,
@@ -36,9 +42,12 @@ export function useLiveSession(
 
   const playable = useCallback(
     (m: Message, s: SessionState): string[] => {
-      if (audience === "patient" && (m.to === "patient" || m.to === "both")) {
+      if (audience !== "doctor" && (m.to === "patient" || m.to === "both")) {
         // Ashwin's own lines are in the patient's language; the doctor's carry a translation
         return m.audio_langs.filter((l) => l === (s.patient_lang ?? m.lang) || l === m.lang);
+      }
+      if (audience === "device" && m.speaker === "patient") {
+        return m.audio_langs.filter((l) => l === s.doctor_lang);
       }
       if (audience === "doctor" && (m.to === "doctor" || m.to === "both")) {
         return m.audio_langs.filter((l) => l === s.doctor_lang);

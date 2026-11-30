@@ -14,7 +14,7 @@ The Ashwin device screen (`/device`) runs on a Raspberry Pi with a 7" 1024×600 
 
 ### Physical buttons without firmware
 
-The device screen already treats the keyboard as the two buttons: hold **D** for Nasatya (doctor), and hold **P** or **Space** for Dasra (patient). Releasing the key sends the clip.
+The device screen already treats the keyboard as the two buttons: press **D** for Nasatya (doctor), and **P** or **Space** for Dasra (patient). One press starts a hands-free conversation; pressing the listening speaker's key again pauses it.
 
 To get real arcade buttons, wire them to a cheap USB arcade encoder (a "zero-delay USB encoder") and map one button to `D` and the other to `P`. The browser sees an ordinary keyboard, so no GPIO code or drivers are needed. This is also the laptop fallback: two keys stand in for the two buttons, running the same backend.
 

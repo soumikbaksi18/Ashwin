@@ -16,11 +16,33 @@ import { useQueryParam } from "@/lib/useQueryParam";
 type Who = "doctor" | "patient";
 type Step = "hearing" | "understanding" | "thinking" | "speaking";
 
-/** Gently prompt the patient after this long without an answer (twice at most per question). */
+/*
+ * Hands-free conversation, the TarangAI way: tap a button once and talk. Ashwin hears when you
+ * stop (a pause), answers, and as soon as it has finished speaking opens the mic again for
+ * whoever speaks next: the patient during intake, and the other person during the consultation.
+ * Tap the lit (listening) button to pause; tap the other one to hand over.
+ */
+const RELISTEN_DELAY_MS = 600;
+/** How long a pause ends a turn. Patients get a little longer: elderly speakers pause mid-sentence. */
+const SILENCE_MS: Record<Who, number> = { patient: 1800, doctor: 1500 };
+/** Mic open, nobody talking: the patient gets a gentle prompt; otherwise the conversation pauses. */
+const PATIENT_WAIT_MS = 9000;
+const CONSULT_WAIT_MS = 20000;
+/** Not live yet: after Ashwin's question, remind the patient to tap the button. */
 const SILENCE_NUDGE_MS = 8000;
 const MAX_NUDGES = 2;
-/** Too quiet to be speech: ask them to come closer instead of sending noise. */
+/** Someone murmured but never got loud enough to count as speech: ask them to come closer. */
 const QUIET_PEAK = 0.05;
+const MAX_TURN_MS = 45_000;
+
+const INTAKE_STAGES: Stage[] = ["language", "consent", "intake"];
+
+/** Whose mic opens next in hands-free mode (null: wait for a tap). */
+function nextSpeaker(stage: Stage, lastHuman: Who | null): Who | null {
+  if (INTAKE_STAGES.includes(stage)) return "patient";
+  if (stage === "consult") return lastHuman === "doctor" ? "patient" : "doctor";
+  return null; // intake finished (the doctor starts the consultation) or visit done
+}
 
 const STEP_LABEL: Record<Step, string> = {
   hearing: "Hearing",
@@ -53,11 +75,15 @@ export default function DevicePage() {
   const devParam = useQueryParam("dev") === "1";
   const [loaded, setLoaded] = useState(false);
   const sessionId = pinned ?? deskId;
-  const { session, messages, apply, mergeMessage, queue, speaking, replay } = useLiveSession(sessionId, "patient", {
+  // The device is the interpreter between both people: it speaks to the patient and to the doctor
+  const { session, messages, apply, mergeMessage, queue, speaking, replay } = useLiveSession(sessionId, "device", {
     backlogWindow: 25,
   });
 
-  const [held, setHeld] = useState<Who | null>(null);
+  /** Whose mic is open right now. */
+  const [listening, setListening] = useState<Who | null>(null);
+  /** Hands-free is on: the mic reopens by itself after every reply until paused. */
+  const [live, setLiveState] = useState(false);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<Step | null>(null);
   const [level, setLevel] = useState(0);
@@ -66,9 +92,36 @@ export default function DevicePage() {
   const dev = devToggle ?? devParam;
   const [typed, setTyped] = useState("");
   const [starting, setStarting] = useState(false);
+
+  const liveRef = useRef(false);
   const recRef = useRef<Recorder | null>(null);
-  const heldRef = useRef<Who | null>(null);
+  const whoRef = useRef<Who | null>(null);
+  const openingRef = useRef(false);
+  const sessionRef = useRef<SessionState | null>(null);
+  const anchorRef = useRef<number | null>(null);
+  const deskRef = useRef<string | null>(null);
+  const stopRef = useRef<() => void>(() => {});
+  const idleRef = useRef<() => void>(() => {});
+  const tapRef = useRef<(who: Who) => void>(() => {});
   const nudges = useRef(new Map<number, number>());
+
+  const setLive = useCallback((on: boolean) => {
+    liveRef.current = on;
+    setLiveState(on);
+  }, []);
+
+  useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
+
+  /** Close the mic without sending anything. */
+  const dropMic = useCallback(() => {
+    recRef.current?.cancel();
+    recRef.current = null;
+    whoRef.current = null;
+    setListening(null);
+    setLevel(0);
+  }, []);
 
   // Follow whichever patient the dashboard sends to the desk
   useEffect(() => {
@@ -78,6 +131,12 @@ export default function DevicePage() {
       try {
         const q = await api.queue();
         if (alive) {
+          if (q.desk !== deskRef.current) {
+            // A new patient at the desk: end the previous conversation
+            deskRef.current = q.desk;
+            dropMic();
+            setLive(false);
+          }
           setDeskId(q.desk);
           setLoaded(true);
         }
@@ -91,9 +150,9 @@ export default function DevicePage() {
       alive = false;
       clearTimeout(timer);
     };
-  }, []);
+  }, [dropMic, setLive]);
 
-  // Ask for the microphone once up front, so the first press records from the first word
+  // Ask for the microphone once up front, so the first tap records from the first word
   useEffect(() => {
     navigator.mediaDevices
       ?.getUserMedia({ audio: true })
@@ -103,7 +162,8 @@ export default function DevicePage() {
 
   const onEvent = useCallback(
     (e: TurnEvent) => {
-      if (!session) return;
+      const s = sessionRef.current;
+      if (!s) return;
       switch (e.type) {
         case "step":
           setStep(e.step);
@@ -113,111 +173,175 @@ export default function DevicePage() {
           mergeMessage(e.message);
           break;
         case "audio":
-          queue.enqueue(`${e.message_id}:${e.lang}`, audioUrl(session.id, e.message_id, e.lang));
+          queue.enqueue(`${e.message_id}:${e.lang}`, audioUrl(s.id, e.message_id, e.lang));
           break;
         case "error":
           setError(e.message);
+          setLive(false); // don't loop on a broken turn
           break;
         case "done":
           apply(e.session);
           break;
       }
     },
-    [session, mergeMessage, queue, apply],
+    [mergeMessage, queue, apply, setLive],
   );
 
   const send = useCallback(
     async (speaker: Who, input: { audio?: Blob; text?: string }) => {
-      if (!session) return;
+      const s = sessionRef.current;
+      if (!s) return;
       setBusy(true);
       setError(null);
+      setStep(input.audio ? "hearing" : "understanding");
       try {
-        await streamTurn(session.id, { speaker, ...input }, onEvent);
+        await streamTurn(s.id, { speaker, ...input }, onEvent);
       } catch (e) {
         setError(errMsg(e));
+        setLive(false);
       } finally {
         setBusy(false);
         setStep(null);
       }
     },
-    [session, onEvent],
+    [onEvent, setLive],
   );
 
-  const start = useCallback(
-    async (who: Who) => {
-      if (!session || busy || heldRef.current) return;
-      queue.stop(); // barge-in: pressing a button always silences Ashwin
-      heldRef.current = who;
-      setHeld(who);
+  /** Open the mic for one person. `auto`: the hands-free loop (not a tap). */
+  const begin = useCallback(
+    async (who: Who, auto = false) => {
+      if (recRef.current || openingRef.current || !sessionRef.current) return;
+      if (!auto) queue.stop(); // barge in: a tap always silences Ashwin
       setError(null);
+      const consult = !INTAKE_STAGES.includes(sessionRef.current.stage);
       const rec = new Recorder({
         onLevel: setLevel,
-        silenceMs: 600_000, // push-to-talk: the button decides when to stop, not silence
-        maxMs: 60_000,
+        onAutoStop: () => stopRef.current(),
+        onNoSpeech: () => idleRef.current(),
+        silenceMs: SILENCE_MS[who],
+        noSpeechMs: who === "patient" && !consult ? PATIENT_WAIT_MS : CONSULT_WAIT_MS,
+        maxMs: MAX_TURN_MS,
       });
-      recRef.current = rec;
+      openingRef.current = true;
       try {
         await rec.start();
       } catch (e) {
-        recRef.current = null;
-        heldRef.current = null;
-        setHeld(null);
+        setLive(false);
         setError(`Microphone: ${errMsg(e)}`);
         return;
+      } finally {
+        openingRef.current = false;
       }
-      // Released before the mic even opened
-      if (heldRef.current !== who) rec.cancel();
+      // Paused (or someone else's mic opened) while this one was starting
+      if ((auto && !liveRef.current) || recRef.current) return void rec.cancel();
+      recRef.current = rec;
+      whoRef.current = who;
+      setListening(who);
     },
-    [session, busy, queue],
+    [queue, setLive],
   );
 
-  const stop = useCallback(async () => {
-    const who = heldRef.current;
-    if (!who) return;
-    heldRef.current = null;
-    setHeld(null);
+  /** Close the mic and send what was said. */
+  const stopAndSend = useCallback(async () => {
     const rec = recRef.current;
+    const who = whoRef.current;
+    if (!rec || !who) return;
     recRef.current = null;
-    if (!rec) return;
-    const peak = rec.peak;
-    const heard = rec.heardSpeech;
+    whoRef.current = null;
+    setListening(null);
+    setLevel(0);
+    setBusy(true); // hold off the hands-free loop while the clip is encoded
     const blob = await rec.stop().catch(() => null);
-    if (!blob) return; // under half a second: a bump, not speech
-    if (who === "patient" && !heard && peak < QUIET_PEAK && session) {
-      void api.prompt(session.id, "closer").catch(() => {});
+    if (!blob) {
+      setBusy(false); // a bump, not speech: the loop simply listens again
       return;
     }
     await send(who, { audio: blob });
-  }, [send, session]);
+  }, [send]);
 
-  // Keyboard stand-ins for the two buttons (the laptop fallback): D = doctor, P or Space = patient
+  /** Mic open but nobody spoke. */
+  const onNoSpeech = useCallback(async () => {
+    const who = whoRef.current;
+    const peak = recRef.current?.peak ?? 0;
+    dropMic();
+    const s = sessionRef.current;
+    if (!s || who !== "patient" || !INTAKE_STAGES.includes(s.stage)) {
+      setLive(false); // the doctor may be examining: pause until someone taps
+      return;
+    }
+    const anchor = anchorRef.current ?? -1;
+    const n = nudges.current.get(anchor) ?? 0;
+    if (n >= MAX_NUDGES) {
+      setLive(false); // asked twice; wait for a tap
+      return;
+    }
+    nudges.current.set(anchor, n + 1);
+    setBusy(true); // keep the mic closed until the prompt has been said
+    try {
+      const { message } = await api.prompt(s.id, peak >= QUIET_PEAK ? "closer" : "listening");
+      if (message) {
+        mergeMessage(message);
+        for (const l of message.audio_langs) queue.enqueue(`${message.id}:${l}`, audioUrl(s.id, message.id, l));
+      }
+    } catch {
+      setLive(false);
+    } finally {
+      setBusy(false);
+    }
+  }, [dropMic, mergeMessage, queue, setLive]);
+
   useEffect(() => {
-    const target = (e: KeyboardEvent): Who | null => {
-      const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA")) return null;
-      if (e.key === "d" || e.key === "D") return "doctor";
-      if (e.key === "p" || e.key === "P" || e.key === " ") return "patient";
-      return null;
-    };
+    stopRef.current = () => void stopAndSend();
+    idleRef.current = () => void onNoSpeech();
+  }, [stopAndSend, onNoSpeech]);
+
+  useEffect(() => () => recRef.current?.cancel(), []);
+
+  /** A button (or D / P / Space) was tapped. */
+  const tap = useCallback(
+    (who: Who) => {
+      const s = sessionRef.current;
+      if (!s) return;
+      if (whoRef.current === who) {
+        // Tapping the lit button pauses: send what was said, then stay off
+        setLive(false);
+        if (recRef.current?.heardSpeech) void stopAndSend();
+        else dropMic();
+        return;
+      }
+      if (busy || openingRef.current) return;
+      if (who === "patient" && s.show_tiles) return;
+      queue.stop();
+      queue.unlock();
+      setLive(true);
+      if (recRef.current) {
+        // The other person was mid-sentence: send their words; otherwise hand the mic over now
+        if (recRef.current.heardSpeech) return void stopAndSend();
+        dropMic();
+      }
+      void begin(who);
+    },
+    [busy, begin, dropMic, queue, setLive, stopAndSend],
+  );
+
+  useEffect(() => {
+    tapRef.current = tap;
+  }, [tap]);
+
+  // Keyboard stand-ins for the two buttons (and USB arcade encoders): D = doctor, P or Space = patient
+  useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      const who = target(e);
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA")) return;
+      const who: Who | null =
+        e.key === "d" || e.key === "D" ? "doctor" : e.key === "p" || e.key === "P" || e.key === " " ? "patient" : null;
       if (!who || e.repeat) return;
       e.preventDefault();
-      void start(who);
-    };
-    const up = (e: KeyboardEvent) => {
-      const who = target(e);
-      if (!who || heldRef.current !== who) return;
-      e.preventDefault();
-      void stop();
+      tapRef.current(who);
     };
     window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    return () => {
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
-    };
-  }, [start, stop]);
+    return () => window.removeEventListener("keydown", down);
+  }, []);
 
   const last = messages[messages.length - 1];
   const lastToPatient = useMemo(
@@ -225,26 +349,51 @@ export default function DevicePage() {
     [messages],
   );
   const lastFromPatient = useMemo(() => [...messages].reverse().find((m) => m.speaker === "patient"), [messages]);
+  const lastHuman = useMemo(
+    () => ([...messages].reverse().find((m) => m.speaker === "patient" || m.speaker === "doctor")?.speaker ?? null) as Who | null,
+    [messages],
+  );
 
-  // After 8 s of silence following one of Ashwin's questions, gently prompt the patient
+  // The question Ashwin is waiting on (nudges are counted per question)
   const anchorId = useMemo(
     () => [...messages].reverse().find((m) => m.speaker === "ashwin" && m.to === "patient" && m.kind !== "speech")?.id ?? null,
     [messages],
   );
-  const waitingForPatient =
+  useEffect(() => {
+    anchorRef.current = anchorId;
+  }, [anchorId]);
+
+  // ---------------------------------------------------------- the hands-free loop
+  const stage = session?.stage ?? null;
+  const upNext = live && stage ? nextSpeaker(stage, lastHuman) : null;
+  const canAutoListen = !!upNext && !listening && !busy && !speaking && !starting && !session?.show_tiles;
+  useEffect(() => {
+    if (!canAutoListen || !upNext) return;
+    const t = setTimeout(() => void begin(upNext, true), RELISTEN_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [canAutoListen, upNext, begin]);
+
+  // Ashwin started speaking (a dashboard action, a late line) before anyone spoke:
+  // close the mic so it doesn't record the speaker; the loop reopens it when playback ends.
+  useEffect(() => {
+    if (speaking && listening && recRef.current && !recRef.current.heardSpeech) dropMic();
+  }, [speaking, listening, dropMic]);
+
+  // Not live yet: 8 s after one of Ashwin's questions, remind the patient to tap the button
+  const waitingForTap =
     !!session &&
-    ["language", "consent", "intake"].includes(session.stage) &&
+    !live &&
+    INTAKE_STAGES.includes(session.stage) &&
     !!last &&
     last.speaker === "ashwin" &&
     last.to === "patient" &&
     !speaking &&
-    !held &&
     !busy &&
     !session.show_tiles;
   const lastId = last?.id ?? 0;
   const sid = session?.id ?? null;
   useEffect(() => {
-    if (!waitingForPatient || !sid || anchorId === null) return;
+    if (!waitingForTap || !sid || anchorId === null) return;
     const count = nudges.current.get(anchorId) ?? 0;
     if (count >= MAX_NUDGES) return;
     const t = setTimeout(() => {
@@ -252,7 +401,7 @@ export default function DevicePage() {
       void api.prompt(sid, "nudge").catch(() => {});
     }, SILENCE_NUDGE_MS);
     return () => clearTimeout(t);
-  }, [waitingForPatient, sid, anchorId, lastId]);
+  }, [waitingForTap, sid, anchorId, lastId]);
 
   const repeat = () => {
     if (!session || !lastToPatient) return;
@@ -264,6 +413,7 @@ export default function DevicePage() {
   const pickLanguage = async (code: string) => {
     if (!session) return;
     queue.playOnce(languageNameUrl(code));
+    setLive(true);
     try {
       apply(await api.setLanguage(session.id, code), { autoplay: true });
     } catch (e) {
@@ -290,20 +440,22 @@ export default function DevicePage() {
     if (!text) return;
     setTyped("");
     queue.unlock();
+    setLive(false);
+    dropMic();
     await send(speaker, { text });
   };
 
   // ------------------------------------------------------------ render
 
   const P = lang(session?.patient_lang);
-  const orbState: OrbState = held ? "listening" : busy ? "thinking" : speaking ? "speaking" : "idle";
+  const orbState: OrbState = listening ? "listening" : busy ? "thinking" : speaking ? "speaking" : "idle";
   // Red flags go to the doctor only: the device never alarms the patient
-  const orbTone: OrbTone = held ? held : "brand";
+  const orbTone: OrbTone = listening ?? "brand";
 
   let status = "Ready";
   let tone: "live" | "off" | "warn" | "good" = "off";
-  if (held) {
-    status = held === "doctor" ? "Listening to the doctor" : "Listening to the patient";
+  if (listening) {
+    status = listening === "doctor" ? "Listening to the doctor" : "Listening to the patient";
     tone = "live";
   } else if (busy) {
     status = step ? STEP_LABEL[step] : "Working";
@@ -318,6 +470,18 @@ export default function DevicePage() {
         : STAGE_LABEL[session.stage];
     tone = session.stage === "done" ? "good" : "off";
   }
+  // One line under the ring saying what happens next
+  const flow = !session
+    ? null
+    : live
+      ? upNext
+        ? "Conversation on · tap the lit button to pause"
+        : session.stage === "ready"
+          ? "Intake done · doctor, tap Nasatya to begin"
+          : null
+      : session.stage === "done"
+        ? null
+        : "Tap a button once and speak";
 
   return (
     <>
@@ -377,12 +541,12 @@ export default function DevicePage() {
               who="doctor"
               name="Nasatya"
               role="Doctor"
-              hint="Hold and speak"
+              hint={listening === "doctor" ? "Listening… tap to pause" : upNext === "doctor" ? "Your turn next" : "Tap and speak"}
               keyHint="D"
-              held={held === "doctor"}
-              disabled={busy && held !== "doctor"}
-              onStart={() => void start("doctor")}
-              onStop={() => void stop()}
+              listening={listening === "doctor"}
+              next={upNext === "doctor" && listening !== "doctor"}
+              disabled={busy && listening !== "doctor"}
+              onTap={() => tap("doctor")}
             />
           </div>
 
@@ -408,6 +572,7 @@ export default function DevicePage() {
                 ))}
               </div>
             )}
+            {flow && <p className="text-[13px] font-medium text-subtle">{flow}</p>}
             {lastFromPatient && (
               <p className="line-clamp-1 max-w-full text-[14px] text-muted">“{lastFromPatient.text}”</p>
             )}
@@ -426,12 +591,12 @@ export default function DevicePage() {
               who="patient"
               name="Dasra"
               role={session.patient_lang ? `${P.labels.patient} · Patient` : "Patient"}
-              hint={P.labels.hold}
+              hint={listening === "patient" ? P.labels.listening : P.labels.tap}
               keyHint="P"
-              held={held === "patient"}
-              disabled={(busy && held !== "patient") || session.show_tiles}
-              onStart={() => void start("patient")}
-              onStop={() => void stop()}
+              listening={listening === "patient"}
+              next={upNext === "patient" && listening !== "patient"}
+              disabled={(busy && listening !== "patient") || session.show_tiles}
+              onTap={() => tap("patient")}
             />
           </div>
         </main>
